@@ -29,10 +29,13 @@ h1{font-size:19px;margin:0;text-wrap:balance} h2{font-size:15px;margin:0 0 8px}
 .flag{font-size:12px;color:var(--warn-fg);background:var(--warn-bg);padding:2px 8px;border-radius:999px}
 .stage{position:relative;background:var(--stage);border-radius:12px;overflow:hidden;height:48vh;min-height:280px}
 .stage canvas{display:block;width:100%;height:100%;touch-action:none}
-.stage .msg{color:#e4e9ef;padding:48px 16px;margin:0}
-.tools{position:absolute;left:8px;top:8px;display:flex;flex-wrap:wrap;gap:6px}
-.tools button{font:inherit;font-size:13px;min-height:38px;padding:4px 12px;border:0;border-radius:8px;background:rgba(255,255,255,.92);color:#1b2430}
-.note{position:absolute;left:10px;right:10px;bottom:6px;font-size:11px;color:#aab4c2}
+/* one message over the viewer: loading, could not load, 3D display stopped. Touches pass through it. */
+.stage .msg{position:absolute;inset:0;display:grid;place-items:center;text-align:center;margin:0;padding:60px 16px 48px;
+  color:#e4e9ef;background:rgba(13,17,22,.6);pointer-events:none}
+/* only the buttons take touches: a drag that starts between them, or on the caption, turns the model */
+.tools{position:absolute;left:8px;top:8px;display:flex;flex-wrap:wrap;gap:6px;pointer-events:none}
+.tools button{font:inherit;font-size:13px;min-height:44px;padding:4px 12px;border:0;border-radius:8px;background:rgba(255,255,255,.92);color:#1b2430;pointer-events:auto}
+.note{position:absolute;left:10px;right:10px;bottom:6px;font-size:11px;color:#aab4c2;pointer-events:none}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;min-width:0}
 .badge{display:inline-block;font-size:12px;font-weight:600;border-radius:6px;padding:2px 8px;margin-bottom:8px}
 .b3d{background:var(--v3-bg);color:var(--v3-fg)} .bar{background:var(--ar-bg);color:var(--ar-fg)}
@@ -43,9 +46,11 @@ h1{font-size:19px;margin:0;text-wrap:balance} h2{font-size:15px;margin:0 0 8px}
 .btn[aria-disabled="true"]{opacity:.45;pointer-events:none}
 .status{font-size:13px;color:var(--muted)} .status strong{color:var(--fg)}
 .small{font-size:13px;color:var(--muted)} .tiny{font-size:12px;color:var(--muted)}
+p.small>a{display:inline-block;padding:12px 0}
 .dims{font-family:var(--mono);font-size:13px;font-variant-numeric:tabular-nums}
 ul{padding-left:1.2em;margin:6px 0}
 code{font-family:var(--mono);font-size:12px;word-break:break-all}
+[hidden]{display:none!important}
 a:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 @media (min-width:900px){ .wrap{grid-template-columns:minmax(0,1fr) 380px} .head{grid-column:1/-1} .stage{height:calc(100vh - 120px)} }
 </style>
@@ -58,6 +63,7 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-off
   </div>
 
   <div class="stage" id="stage">
+    <p class="msg" id="msg" role="status">読み込み中…</p>
     <div class="tools">
       <button id="reset" type="button">リセット</button>
       <button id="vz" type="button">+Z視点</button>
@@ -72,8 +78,8 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-off
       <span class="badge bar">卓上AR（机や床に置いて見る表示。模型・患者への位置合わせではありません）</span>
       <h2>スマホでARを開く</h2>
       <div class="btns">
-        <a class="btn" id="ql" rel="ar" href="gauge.usdz#allowsContentScaling=0" aria-disabled="true"><img alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='1.8'%3E%3Cpath d='M12 2l9 5v10l-9 5-9-5V7z'/%3E%3Cpath d='M12 22V12M3 7l9 5 9-5'/%3E%3C/svg%3E"><span>iPhone / iPad でAR（Quick Look）</span></a>
-        <a class="btn" id="sv" href="#" aria-disabled="true">Android でAR（Scene Viewer）</a>
+        <a class="btn" id="ql" rel="ar" href="gauge.usdz#allowsContentScaling=0" aria-disabled="true" tabindex="-1"><img alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='1.8'%3E%3Cpath d='M12 2l9 5v10l-9 5-9-5V7z'/%3E%3Cpath d='M12 22V12M3 7l9 5 9-5'/%3E%3C/svg%3E"><span>iPhone / iPad でAR（Quick Look）</span></a>
+        <a class="btn" id="sv" href="#" aria-disabled="true" tabindex="-1">Android でAR（Scene Viewer）</a>
       </div>
       <p class="status">この端末：<strong id="platform">判定中…</strong></p>
       <p class="status" id="reason"></p>
@@ -96,6 +102,7 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-off
         USDZ <code>sha256:1ef8f9786ae7d1b0fa899072429c86f2f48a663bc977076384f7abddc2c34376</code><br>
         GLB <code>sha256:52ce90353f73faf00f1796eb6b80fb336ad8e3d2a74d40258ed73a91fc08d1ba</code><br>
         生成：three r186 GLTFExporter / USDZExporter（MIRISE XR Studio）</p>
+      <p class="tiny">この3D表示の操作（1本指で回転、2本指で拡大・移動、視点ボタン）は、パソコン上の Chromium で、マウスと、スマホの大きさの画面でのタッチ入力を使って確かめただけです。iPhone / iPad / Android の実機と Safari では未確認です。</p>
     </div>
   </div>
 </div>
@@ -116,7 +123,7 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-off
   var ql = document.getElementById('ql'), sv = document.getElementById('sv');
   var platform = isAndroid ? 'Android' : isIphone ? 'iPhone' : isIpad ? 'iPad' : 'PC / その他';
   var reason = '';
-  if (relAr) { ql.setAttribute('aria-disabled', 'false'); reason = 'このブラウザはAR Quick Look に対応と報告しています。'; }
+  if (relAr) { ql.setAttribute('aria-disabled', 'false'); ql.removeAttribute('tabindex'); reason = 'このブラウザはAR Quick Look に対応と報告しています。'; }
   else if (isIphone || isIpad) { reason = 'このブラウザは Quick Look 非対応と報告しています。Safari で開き直してください。'; }
   if (isAndroid) {
     var file = new URL('gauge.glb', location.href).toString();
@@ -124,45 +131,71 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-off
     sv.href = 'intent://arvr.google.com/scene-viewer/1.0?' + q.toString() +
       '#Intent;scheme=https;package=com.google.android.googlequicksearchbox;action=android.intent.action.VIEW;' +
       'S.browser_fallback_url=' + encodeURIComponent(location.href) + ';end;';
-    sv.setAttribute('aria-disabled', 'false');
+    sv.setAttribute('aria-disabled', 'false'); sv.removeAttribute('tabindex');
     reason = 'Android では Google アプリの Scene Viewer に渡します。非対応端末では3D表示に戻ります。';
   }
   if (!relAr && !isAndroid && !isIphone && !isIpad) reason = 'この端末ではモバイルARを起動できません。iPhone / iPad の Safari、または Android の Chrome でこのページを開いてください。';
   document.getElementById('platform').textContent = platform;
   document.getElementById('reason').textContent = reason;
-  [ql, sv].forEach(function (el) { el.addEventListener('click', function () { document.getElementById('reason').textContent = '起動を要求しました（AR表示の成否はこのページからは判定できません）。'; }); });
+  [ql, sv].forEach(function (el) { el.addEventListener('click', function (e) {
+    if (el.getAttribute('aria-disabled') === 'true') { e.preventDefault(); return; } // also stops Enter on a disabled button
+    document.getElementById('reason').textContent = '起動を要求しました（AR表示の成否はこのページからは判定できません）。';
+  }); });
 
   // ---------- 3D viewer (loads the same GLB used for AR) ----------
   var stage = document.getElementById('stage');
+  // the message over the viewer: `note` while loading or after a failure, `lost` while the 3D display is stopped
+  var msg = document.getElementById('msg'), note = msg.textContent, lost = false;
+  function say(text) {
+    if (text !== undefined) note = text;
+    msg.textContent = lost ? '3D表示が止まりました。戻らないときは、ページを再読み込みしてください。' : note;
+    msg.hidden = !msg.textContent;
+  }
+  // the viewer cannot show the model: say why in the viewer, and stop saying 読み込み中… in the size line
+  function giveUp(text) {
+    say(text);
+    document.getElementById('dims').textContent = '—';
+  }
   var gl = false;
   try { var c = document.createElement('canvas'); gl = !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) {}
-  if (!gl || !window.THREE || !THREE.GLTFLoader) {
-    stage.insertAdjacentHTML('beforeend', '<p class="msg">この端末ではWebGLまたは3Dライブラリが使えないため、3D表示できません。ARボタンは使える場合があります。</p>');
-    document.getElementById('dims').textContent = '—';
-    return;
-  }
+  if (!gl) { giveUp('この端末ではWebGLが使えないため、3D表示できません。ARボタンは使える場合があります。'); return; }
+  if (!window.THREE || !THREE.GLTFLoader || !THREE.TrackballControls) { giveUp('3D表示用のプログラムを読み込めませんでした。ページを再読み込みしてください。ARボタンは使える場合があります。'); return; }
   var renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(2, devicePixelRatio));
   renderer.outputEncoding = THREE.sRGBEncoding;
-  renderer.setClearColor(getComputedStyle(document.documentElement).getPropertyValue('--stage').trim() || '#1d2530');
+  var stageColor = getComputedStyle(document.documentElement).getPropertyValue('--stage').trim() || '#1d2530';
+  renderer.setClearColor(stageColor);
   stage.prepend(renderer.domElement);
+  // the browser can take the WebGL context away (memory pressure, coming back from another app)
+  renderer.domElement.addEventListener('webglcontextlost', function () { lost = true; say(); });
+  renderer.domElement.addEventListener('webglcontextrestored', function () {
+    renderer.setClearColor(stageColor); // three.js starts again with a black background
+    lost = false; say();
+  });
   var scene = new THREE.Scene();
   scene.add(new THREE.HemisphereLight(0xffffff, 0x404850, 0.9));
   var camera = new THREE.PerspectiveCamera(40, 1, 0.001, 50);
   var dl = new THREE.DirectionalLight(0xffffff, 0.8); dl.position.set(0.3, 0.6, 1); camera.add(dl); scene.add(camera);
   var controls = new THREE.TrackballControls(camera, renderer.domElement);
-  controls.rotateSpeed = 3.0; controls.zoomSpeed = 1.2; controls.panSpeed = 0.8;
-  controls.staticMoving = false; controls.dynamicDampingFactor = 0.15;
+  // no inertia: the view moves only while a finger moves, and stops with it
+  controls.staticMoving = true;
+  controls.rotateSpeed = 3.0; // a drag of a quarter of the viewer width turns the view by about 86°
+  controls.zoomSpeed = 6; // one mouse-wheel notch changes the distance by about 15%
+  controls.panSpeed = 2 * Math.tan(camera.fov * Math.PI / 360); // two fingers: the model follows them 1:1 on screen
   (function loop() { requestAnimationFrame(loop); controls.update(); renderer.render(scene, camera); })();
   var root = null;
   window.__mxrDemo = { camera: camera, controls: controls, renderer: renderer }; // used by checks/viewer-check.cjs
   function render() { renderer.render(scene, camera); }
   function fit(dir) {
     if (!root) return;
+    controls.update(); // finger movement not yet drawn is applied to the old view, so it cannot turn the new one
     var b = new THREE.Box3().setFromObject(root);
     var ctr = b.getCenter(new THREE.Vector3()), r = b.getSize(new THREE.Vector3()).length();
     var d = (dir || new THREE.Vector3(0.6, 0.45, 1)).clone().normalize();
     if (Math.abs(d.y) > 0.99) camera.up.set(0, 0, -1); else camera.up.set(0, 1, 0);
+    // "up" at right angles to the viewing direction: the controls move the model along it, and a tilted
+    // "up" would also push the model nearer or farther
+    camera.up.addScaledVector(d, -camera.up.dot(d)).normalize();
     camera.position.copy(ctr).addScaledVector(d, r * 1.7);
     camera.near = r / 200; camera.far = r * 50; camera.updateProjectionMatrix();
     controls.target.copy(ctr); controls.update(); render();
@@ -189,9 +222,9 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-off
     root = g.scene; scene.add(root);
     var s = new THREE.Box3().setFromObject(root).getSize(new THREE.Vector3()).multiplyScalar(1000);
     document.getElementById('dims').textContent = '全体 ' + s.x.toFixed(1) + ' × ' + s.y.toFixed(1) + ' × ' + s.z.toFixed(1) + ' mm（GLBの実寸、m単位から換算）';
-    resize(); fit();
+    resize(); fit(); say('');
   }, undefined, function () {
-    stage.insertAdjacentHTML('beforeend', '<p class="msg">gauge.glb を読み込めませんでした。</p>');
+    giveUp('gauge.glb を読み込めませんでした。ページを再読み込みしてください。');
   });
 })();
 </script>

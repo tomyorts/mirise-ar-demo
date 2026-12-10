@@ -1,3 +1,18 @@
+/**
+ * three.js r147 examples/js/controls/TrackballControls.js (MIT License, see LICENSE in this folder),
+ * taken from npm three@0.147.0, with three local changes. Each is marked "local change" below.
+ *
+ * 1. Two-finger zoom and move (touchZoomPan, called from onTouchStart, onTouchMove, onPointerUp and
+ *    onPointerCancel) are measured between the first two fingers, starting from where they are when
+ *    a finger lands or lifts. Upstream started from the place where the first finger had first
+ *    touched, so a pinch that began after a one-finger drag made the view jump; and it paired a
+ *    third finger with one of the other two, so the view jumped whenever that finger moved.
+ * 2. onPointerUp / onPointerCancel: when the last pointer is gone the state goes back to NONE.
+ *    Upstream left it at TOUCH_ROTATE, so the first mouse drag after a touch was ignored.
+ * 3. panCamera (perspective camera): sideways movement is measured against the viewer's height,
+ *    like up/down movement. Upstream measured it against the width, so the same finger movement
+ *    moved the model less sideways than up/down in a wide viewer.
+ */
 ( function () {
 
 	const _changeEvent = {
@@ -240,6 +255,10 @@
 							mouseChange.x *= scale_x;
 							mouseChange.y *= scale_y;
 
+						} else {
+
+							mouseChange.x *= scope.screen.width / scope.screen.height; // local change 3
+
 						}
 
 						mouseChange.multiplyScalar( _eye.length() * scope.panSpeed );
@@ -412,8 +431,10 @@
 				//
 
 				removePointer( event );
+				if ( _pointers.length > 1 && event.pointerType === 'touch' ) touchZoomPan( true ); // local change 1
 				if ( _pointers.length === 0 ) {
 
+					_state = STATE.NONE; // local change 2
 					scope.domElement.releasePointerCapture( event.pointerId );
 					scope.domElement.removeEventListener( 'pointermove', onPointerMove );
 					scope.domElement.removeEventListener( 'pointerup', onPointerUp );
@@ -425,6 +446,8 @@
 			function onPointerCancel( event ) {
 
 				removePointer( event );
+				if ( _pointers.length > 1 && event.pointerType === 'touch' ) touchZoomPan( true ); // local change 1
+				if ( _pointers.length === 0 ) _state = STATE.NONE; // local change 2
 
 			}
 
@@ -569,13 +592,7 @@
 					default:
 						// 2 or more
 						_state = STATE.TOUCH_ZOOM_PAN;
-						const dx = _pointers[ 0 ].pageX - _pointers[ 1 ].pageX;
-						const dy = _pointers[ 0 ].pageY - _pointers[ 1 ].pageY;
-						_touchZoomDistanceEnd = _touchZoomDistanceStart = Math.sqrt( dx * dx + dy * dy );
-						const x = ( _pointers[ 0 ].pageX + _pointers[ 1 ].pageX ) / 2;
-						const y = ( _pointers[ 0 ].pageY + _pointers[ 1 ].pageY ) / 2;
-						_panStart.copy( getMouseOnScreen( x, y ) );
-						_panEnd.copy( _panStart );
+						touchZoomPan( true ); // local change 1
 						break;
 
 				}
@@ -596,14 +613,28 @@
 					default:
 						// 2 or more
 
-						const position = getSecondPointerPosition( event );
-						const dx = event.pageX - position.x;
-						const dy = event.pageY - position.y;
-						_touchZoomDistanceEnd = Math.sqrt( dx * dx + dy * dy );
-						const x = ( event.pageX + position.x ) / 2;
-						const y = ( event.pageY + position.y ) / 2;
-						_panEnd.copy( getMouseOnScreen( x, y ) );
+						touchZoomPan( false ); // local change 1
 						break;
+
+				}
+
+			}
+
+			// local change 1: distance and mid-point of the first two fingers, where they are now;
+			// `start` also makes this the point that zoom and move are measured from
+			function touchZoomPan( start ) {
+
+				// ( a mouse or pen held down at the same time has no tracked position: where it went down )
+				const p0 = _pointerPositions[ _pointers[ 0 ].pointerId ] || { x: _pointers[ 0 ].pageX, y: _pointers[ 0 ].pageY };
+				const p1 = _pointerPositions[ _pointers[ 1 ].pointerId ] || { x: _pointers[ 1 ].pageX, y: _pointers[ 1 ].pageY };
+				const dx = p0.x - p1.x;
+				const dy = p0.y - p1.y;
+				_touchZoomDistanceEnd = Math.sqrt( dx * dx + dy * dy );
+				_panEnd.copy( getMouseOnScreen( ( p0.x + p1.x ) / 2, ( p0.y + p1.y ) / 2 ) );
+				if ( start ) {
+
+					_touchZoomDistanceStart = _touchZoomDistanceEnd;
+					_panStart.copy( _panEnd );
 
 				}
 
