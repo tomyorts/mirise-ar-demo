@@ -296,6 +296,16 @@ async function runViewer(browser, origin, P, ctxName, ctxOpts, sizes) {
       await t.move([[cx - 75, cy, 1], [cx + 75, cy, 2]]); await t.move([[cx - 50, cy, 1], [cx + 50, cy, 2]]); await frames(page);
       const c2 = await view(page); await t.end();
       check(Math.abs(c1.dist / c0.dist - 0.5) < 0.02 && Math.abs(c2.dist / c0.dist - 1) < 0.03 && turned(c0, c2) < 0.5, `${tag} ${label}: a pinch changes the distance in proportion to the finger distance`, `fingers 100 → 200 px: ×${(c1.dist / c0.dist).toFixed(3)}, back to 100 px: ×${(c2.dist / c0.dist).toFixed(3)}`);
+      // repeated pinches stop at 10 x and at 0.02 x the fitted distance, and リセット returns to it
+      const f0 = await reset();
+      for (let i = 0; i < 6; i++) { await t.glide([[cx - 120, cy, 1], [cx + 120, cy, 2]], [[cx - 30, cy, 1], [cx + 30, cy, 2]]); await t.end(); }
+      await frames(page); const far = await view(page);
+      const drawnFar = await page.evaluate(() => { const d = window.__mxrDemo; return d.camera.far > d.camera.position.distanceTo(d.controls.target) * 1.2; });
+      await reset();
+      for (let i = 0; i < 8; i++) { await t.glide([[cx - 30, cy, 1], [cx + 30, cy, 2]], [[cx - 120, cy, 1], [cx + 120, cy, 2]]); await t.end(); }
+      await frames(page); const near = await view(page);
+      const again = await reset();
+      check(Math.abs(far.dist / f0.dist - 10) < 0.05 && drawnFar && Math.abs(near.dist / f0.dist - 0.02) < 0.001 && Math.abs(again.dist / f0.dist - 1) < 1e-6, `${tag} ${label}: pinches stop at 10 x and 0.02 x the fitted distance, and リセット returns to it`, `farthest ×${(far.dist / f0.dist).toFixed(3)} (still inside the drawing range: ${drawnFar}), nearest ×${(near.dist / f0.dist).toFixed(4)}, after リセット ×${(again.dist / f0.dist).toFixed(6)}`);
       // both fingers move 60 px right and 40 px down; then 40 px up
       const home = await reset(), p0 = await onScreen(page, home.target);
       await t.glide([[cx - 40, cy - 10, 1], [cx + 40, cy - 10, 2]], [[cx + 20, cy + 30, 1], [cx + 100, cy + 30, 2]]); await frames(page);

@@ -198,6 +198,9 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-off
     camera.up.addScaledVector(d, -camera.up.dot(d)).normalize();
     camera.position.copy(ctr).addScaledVector(d, r * 1.7);
     camera.near = r / 200; camera.far = r * 50; camera.updateProjectionMatrix();
+    // pinches cannot take the camera so far that the model is no longer drawn, or through the model
+    // to distance zero; リセット and the view buttons always return to the fitted distance
+    controls.minDistance = r * 1.7 * 0.02; controls.maxDistance = r * 1.7 * 10;
     controls.target.copy(ctr); controls.update(); render();
   }
   function resize() {
