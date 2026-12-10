@@ -1,6 +1,6 @@
 /**
  * three.js r147 examples/js/controls/TrackballControls.js (MIT License, see LICENSE in this folder),
- * taken from npm three@0.147.0, with three local changes. Each is marked "local change" below.
+ * taken from npm three@0.147.0, with four local changes. Each is marked "local change" below.
  *
  * 1. Two-finger zoom and move (touchZoomPan, called from onTouchStart, onTouchMove, onPointerUp and
  *    onPointerCancel) are measured between the first two fingers, starting from where they are when
@@ -12,6 +12,9 @@
  * 3. panCamera (perspective camera): sideways movement is measured against the viewer's height,
  *    like up/down movement. Upstream measured it against the width, so the same finger movement
  *    moved the model less sideways than up/down in a wide viewer.
+ * 4. onMouseMove / onTouchMove (rotation): movement is summed from one drawn frame to the next.
+ *    Upstream kept only the last move event before each frame, so where a browser delivers two
+ *    move events per frame, half of the finger's path was dropped.
  */
 ( function () {
 
@@ -530,7 +533,7 @@
 				const state = _keyState !== STATE.NONE ? _keyState : _state;
 				if ( state === STATE.ROTATE && ! scope.noRotate ) {
 
-					_movePrev.copy( _moveCurr );
+					// local change 4: _movePrev stays; rotateCamera moves it on once per frame
 					_moveCurr.copy( getMouseOnCircle( event.pageX, event.pageY ) );
 
 				} else if ( state === STATE.ZOOM && ! scope.noZoom ) {
@@ -607,7 +610,7 @@
 				switch ( _pointers.length ) {
 
 					case 1:
-						_movePrev.copy( _moveCurr );
+						// local change 4: _movePrev stays; rotateCamera moves it on once per frame
 						_moveCurr.copy( getMouseOnCircle( event.pageX, event.pageY ) );
 						break;
 					default:

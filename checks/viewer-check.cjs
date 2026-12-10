@@ -2,7 +2,8 @@
 // Run:  node checks/viewer-check.cjs [folder]     (needs the `playwright` package and its Chromium)
 // It serves this repository (or the folder given: a copy of the site) from a local port, so it tests the
 // files as they are on disk. The pages are measured as shipped: the check changes no setting of the viewer.
-// Touch is real touch input sent through the DevTools protocol, not synthetic events.
+// Touch is real touch input sent through the DevTools protocol, not synthetic events. One test is the
+// exception and says so below: "two movements inside one drawn frame".
 // Chromium only: nothing here says how Safari on an iPhone behaves.
 //
 // What it asserts for each page:
@@ -11,6 +12,9 @@
 //  - one finger / left button: a drag of a quarter of the viewer width turns the view by about 86°, the
 //    same at any speed and after the viewer changed size; the view stops when the finger stops; vertical
 //    swipes go over the poles (upside down); sideways swipes go round more than 360°
+//  - two movements that reach the page inside one drawn frame both count. Chromium hands real movement
+//    to a page at most once per frame, so here the finger or button goes down for real and the two
+//    movements are events made by the script
 //  - two fingers: a pinch changes the camera distance in proportion to the finger distance; moving both
 //    fingers moves the model by the same number of pixels, up/down and sideways, portrait and landscape,
 //    without changing its distance; a second or third finger landing during a drag causes no jump
@@ -222,6 +226,25 @@ async function runViewer(browser, origin, P, ctxName, ctxOpts, sizes) {
     if (isTouch) await t.end(); else await page.mouse.up();
     await sleep(300); await frames(page); const v3 = await view(page);
     check(turned(v1, v2) < 0.2 && turned(v2, v3) < 0.2, `${tag} the view stops when the finger stops`, `${turned(v1, v2).toFixed(2)}° while resting, ${turned(v2, v3).toFixed(2)}° after lifting`);
+  });
+
+  await step(`${tag} two movements in one frame`, async () => {
+    const b = await canvasBox(page), y = b.y + b.h / 2, x0 = b.x + b.w * 0.375, before = await reset();
+    await page.evaluate(() => { window.__down = null; window.addEventListener('pointerdown', (e) => { window.__down = { id: e.pointerId, type: e.pointerType }; }, { capture: true, once: true }); });
+    if (isTouch) await t.start([[x0, y, 1]]); else { await page.mouse.move(x0, y); await page.mouse.down(); }
+    await frames(page);
+    // the two movements (an eighth of the width each) are dispatched in one task, so no frame is drawn between them
+    const sent = await page.evaluate(([x0, y, w]) => {
+      const p = window.__down, c = window.__mxrDemo.renderer.domElement;
+      if (!p) return false;
+      for (const x of [x0 + w / 8, x0 + w / 4]) c.dispatchEvent(new PointerEvent('pointermove', { pointerId: p.id, pointerType: p.type, isPrimary: true, bubbles: true, cancelable: true, clientX: x, clientY: y, buttons: 1 }));
+      return true;
+    }, [x0, y, b.w]);
+    await frames(page);
+    const a = turned(before, await view(page));
+    if (isTouch) await t.end(); else await page.mouse.up();
+    await frames(page);
+    check(sent && Math.abs(a - a0) < 1, `${tag} two movements that arrive inside one drawn frame both count (script-made move events)`, `${a.toFixed(1)}° for 25% of the viewer width in two events; ${a0.toFixed(1)}° in a normal drag`);
   });
 
   await step(`${tag} free rotation`, async () => {
