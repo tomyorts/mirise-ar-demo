@@ -7,7 +7,13 @@
 - `gauge.glb`：Android用・3D表示用
 
 ファイルは MIRISE XR Studio（tomyorts/miraise-obesity-clinic の `mirise-xr-studio/`）で、STLを「mm」と確定して取り込んだ合成ゲージのsnapshotから生成した卓上AR用出力です（等倍・床置き、全体 110×60×40 mm）。
-ARの「等倍」は拡大縮小の制限で、実物・患者との位置一致を意味しません。実機での動作は未確認です。
+「等倍」は大きさの話で、実物・患者との位置の一致を意味しません。ゲージのページは大きさを確かめる用途なので、AR表示で拡大・縮小をしないようビューアに指定しています（iPhone / iPad は `gauge.usdz#allowsContentScaling=0`、Android は `resizable=false`。指定どおりに働くかは実機で未確認）。
+
+実機での確認は、iPhone 17 Pro Max（iOS 27.2・Safari）1台で「3Dで回せた・ARで机や床に置けた・色付きで見えた」との利用者の報告があるだけです（記録なし、寸法は未計測）。ほかの iPhone / iPad と Android は未確認です。
+
+3D表示の three.js r147（MIT License）は `vendor/three-0.147.0/` に同梱しています（npm `three@0.147.0` の `build/three.min.js`、`examples/js/controls/TrackballControls.js`、`examples/js/loaders/GLTFLoader.js` をそのまま）。`index.html` と `teeth.html` は、このリポジトリ以外のサーバーから何も読み込みません。
+
+確認方法：`node checks/viewer-check.cjs`（npm の `playwright` と、その Chromium が必要）。ヘッドレス Chromium で 2 ページを PC・スマホの大きさで開き、モデルが表示されること、ドラッグで回転し上下逆さまにもできること、画面の大きさや向きを変えたあとも同じ操作で同じだけ回ること、ほかのサーバーへの通信がないこと、AR起動リンクの内容を確かめます。
 
 | ファイル | sha256 |
 |---|---|
@@ -24,8 +30,9 @@ ARの「等倍」は拡大縮小の制限で、実物・患者との位置一致
 | teeth.glb | b994bcdce0934420a14df2b4e984a347f1116bf234903cb3499422b10337f2dd | Android・3D表示用。頂点カラー COLOR_0、表示用に軽量化（約2 MB） |
 
 PLY（mm）を Z-up→Y-up で取り込み、上下の位置関係を保ったまま床置き・等倍で書き出しています。
+歯列のページは観察用なので、ARでは最初に等倍で置かれ、2本指で拡大・縮小できます（拡大・縮小すると等倍ではなくなります）。
 
-表示用の軽量化：上顎 23.7万→4万、下顎 17.2万→4万三角形（meshoptimizer、境界固定）。元スキャンの全頂点から軽量化後の表面までの実測距離は中央値 0.003–0.004 mm、最大 0.093 mm。
+表示用の軽量化：上顎 23.7万→4万、下顎 17.2万→4万三角形（meshoptimizer、境界固定）。元スキャンの全頂点から軽量化後の表面までの距離は、計算上で中央値 0.003–0.004 mm、最大 0.093 mm。表示用の形であり、計測や製作には使えません。
 
 ## MIRAI Skull Mirror｜透視ミラー（skull.html）
 

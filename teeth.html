@@ -89,12 +89,12 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-off
       <p class="status" id="reason"></p>
       <ul class="small">
         <li>iPhone / iPad は <strong>Safari</strong> で開いてください。床や机にカメラを向け、平面が見つかるとモデルが置かれます。</li>
-        <li>等倍（1:1）・上下の咬み合わせ位置を保ったまま書き出しています。ARの「等倍」は拡大縮小の制限で、実物との位置一致を意味しません。</li>
-        <li>スマホで開きやすいよう表示用に軽量化しています（iPhone用 約9 MB）。元スキャンとの形の差は実測で最大0.09 mm（中央値0.004 mm）です。</li>
-        <li>iPhone（Quick Look）の色は、スキャンの頂点カラーを画像に焼き込んで表示しています（実機での見え方は確認中）。</li>
+        <li>等倍（1:1）・上下の咬み合わせ位置を保ったまま書き出しています。ARでは最初に等倍で置かれ、2本指で拡大・縮小できます（拡大・縮小すると等倍ではなくなります）。「等倍」は大きさの話で、実物や患者との位置の一致を意味しません。</li>
+        <li>スマホで開きやすいよう表示用に軽量化しています（iPhone用 約9 MB）。元スキャンの全頂点から軽量化後の表面までの距離は、計算上で最大 0.093 mm（中央値 0.003–0.004 mm）です。表示用の形であり、計測や製作には使えません。</li>
+        <li>iPhone（Quick Look）の色は、スキャンの頂点カラーを画像に焼き込んで表示しています（iPhone 1台で色が付いて見えたとの利用者の報告あり。色の正確さは未確認）。</li>
         <li>AR表示中はこのページの操作は使えません。iPhoneのAR（Quick Look）では、床に置いたモデルは縦の軸まわりにしか回せません（Appleの仕様）。裏側や咬合面は、このページの3D表示で自由に回して確認してください。</li>
       </ul>
-      <p class="tiny">ボタンを押した後にARが表示されたかどうかは、このページからは判定できません。実機での動作は未確認です。</p>
+      <p class="tiny">ボタンを押した後にARが表示されたかどうかは、このページからは判定できません。実機は、iPhone 17 Pro Max（iOS 27.2・Safari）1台で表示できたとの利用者の報告があるだけです（記録なし）。ほかの iPhone / iPad と Android は未確認です。</p>
     </div>
 
     <div class="panel">
@@ -111,9 +111,10 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-off
   </div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/TrackballControls.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js"></script>
+<!-- three.js r147 (MIT) is served from this repository: the page loads nothing from other servers -->
+<script src="vendor/three-0.147.0/three.min.js"></script>
+<script src="vendor/three-0.147.0/TrackballControls.js"></script>
+<script src="vendor/three-0.147.0/GLTFLoader.js"></script>
 <script>
 (function () {
   // ---------- AR capability (same rules as src/lib/ar-capabilities.ts) ----------
@@ -130,7 +131,7 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-off
   else if (isIphone || isIpad) { reason = 'このブラウザは Quick Look 非対応と報告しています。Safari で開き直してください。'; }
   if (isAndroid) {
     var file = new URL('teeth.glb', location.href).toString();
-    var q = new URLSearchParams({ file: file, mode: 'ar_preferred', resizable: 'false', title: 'MIRISE 歯列サンプル' });
+    var q = new URLSearchParams({ file: file, mode: 'ar_preferred', resizable: 'true', title: 'MIRISE 歯列サンプル' });
     sv.href = 'intent://arvr.google.com/scene-viewer/1.0?' + q.toString() +
       '#Intent;scheme=https;package=com.google.android.googlequicksearchbox;action=android.intent.action.VIEW;' +
       'S.browser_fallback_url=' + encodeURIComponent(location.href) + ';end;';
@@ -166,6 +167,7 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-off
   controls.rotateSpeed = 3.0; controls.zoomSpeed = 1.2; controls.panSpeed = 0.8;
   controls.staticMoving = false; controls.dynamicDampingFactor = 0.15;
   var root = null, upper = null, lower = null, base = {};
+  window.__mxrDemo = { camera: camera, controls: controls, renderer: renderer }; // used by checks/viewer-check.cjs
   function render() { renderer.render(scene, camera); }
   (function loop() { requestAnimationFrame(loop); controls.update(); render(); })();
   function fit(dir) {
@@ -188,9 +190,16 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-off
     var rc = stage.getBoundingClientRect();
     renderer.setSize(rc.width, rc.height, false);
     renderer.domElement.style.width = '100%'; renderer.domElement.style.height = '100%';
-    camera.aspect = rc.width / Math.max(1, rc.height); camera.updateProjectionMatrix(); render();
+    camera.aspect = rc.width / Math.max(1, rc.height); camera.updateProjectionMatrix();
+    // TrackballControls caches the viewer's rectangle; without this, drags after a resize or a
+    // phone rotation are measured against the old size and the view turns by the wrong amount
+    controls.handleResize(); render();
   }
   new ResizeObserver(resize).observe(stage);
+  // the viewer can also move without changing size (address bar, rotation, fonts loading)
+  window.addEventListener('resize', resize);
+  window.addEventListener('orientationchange', function () { setTimeout(resize, 300); });
+  renderer.domElement.addEventListener('pointerdown', function () { controls.handleResize(); }, true);
   document.getElementById('reset').onclick = function () { fit(); };
   document.getElementById('vz').onclick = function () { fit(new THREE.Vector3(0, 0, 1)); };
   document.getElementById('vx').onclick = function () { fit(new THREE.Vector3(1, 0, 0)); };
